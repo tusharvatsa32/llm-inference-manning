@@ -245,12 +245,21 @@ def print_report(model, workload, config):
               "split the model across GPUs)")
         return
     print(f"Token pool:           {report.token_pool:,} tokens")
-    print(f"Max concurrency at {active_tokens(model, workload):,} active tokens: "
-          f"{report.max_concurrency:,} requests")
-    fits = "fits" if ideal <= report.kv_budget_gb * GB else "does NOT fit"
+    if config.allocation == "static":
+        # Static allocation reserves max_tokens_per_request slots for every
+        # request up front, so that, not the active length, sets the limit.
+        per_request = workload.max_tokens_per_request
+        need = reserved_token_slots(workload, config) * bytes_per_token(model, config)
+        print(f"Max concurrency with {per_request:,} slots reserved per request: "
+              f"{report.token_pool // per_request:,} requests")
+    else:
+        need = ideal
+        print(f"Max concurrency at {active_tokens(model, workload):,} active tokens: "
+              f"{report.max_concurrency:,} requests")
+    fits = "fits" if need <= report.kv_budget_gb * GB else "does NOT fit"
     print(f"Workload: {workload.concurrency} requests x "
           f"{workload.current_tokens_per_request:,} tokens needs "
-          f"{gb(ideal):,.1f} GB of KV cache -> {fits}")
+          f"{gb(need):,.1f} GB of KV cache -> {fits}")
 
 
 def chapter_examples():
