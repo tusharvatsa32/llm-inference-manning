@@ -17,6 +17,7 @@ Examples:
 """
 
 import argparse
+import inspect
 import time
 
 from capacity_planner import ServingConfig, bytes_per_token, model_profile_from_dict
@@ -58,6 +59,19 @@ def kv_tensors(cache):
             yield value
 
 
+def cache_of(output):
+    """The KV cache from a model output. transformers 5.x renamed
+    past_key_values to cache and will drop the old name in 5.40."""
+    cache = getattr(output, "cache", None)
+    return cache if cache is not None else output.past_key_values
+
+
+def cache_kwarg(model):
+    """The name the model's forward() uses for the cache argument."""
+    params = inspect.signature(model.forward).parameters
+    return "cache" if "cache" in params else "past_key_values"
+
+
 def measure(args):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -72,7 +86,7 @@ def measure(args):
 
     print(f"== {args.model}: KV cache after prefilling {ids.shape[1]:,} tokens")
     with torch.no_grad():
-        cache = model(ids, use_cache=True).past_key_values
+        cache = cache_of(model(ids, use_cache=True))
     tensors = list(kv_tensors(cache))
     measured = sum(t.numel() * t.element_size() for t in tensors)
     dtype_bytes = tensors[0].element_size()
@@ -107,14 +121,14 @@ def greedy(model, ids, new_tokens, use_cache):
     with torch.no_grad():
         if use_cache:
             out = model(ids, use_cache=True)
-            cache = out.past_key_values
+            cache = cache_of(out)
             next_id = out.logits[0, -1].argmax().view(1, 1)
             for _ in range(new_tokens):
                 generated.append(next_id)
                 # Only the new token goes through the model; earlier keys
                 # and values come from the cache.
-                out = model(next_id, past_key_values=cache, use_cache=True)
-                cache = out.past_key_values
+                out = model(next_id, use_cache=True, **{cache_kwarg(model): cache})
+                cache = cache_of(out)
                 next_id = out.logits[0, -1].argmax().view(1, 1)
         else:
             seq = ids
