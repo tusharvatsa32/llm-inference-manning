@@ -39,9 +39,8 @@ class Decoder:
         self.config = config
 
     def top_k_filter(self, logits):
-        kth = torch.topk(
-            logits, self.config.top_k
-        ).values[-1]
+        k = min(self.config.top_k, logits.size(-1))
+        kth = torch.topk(logits, k).values[-1]
         return logits.masked_fill(
             logits < kth, float("-inf")
         )
