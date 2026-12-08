@@ -28,7 +28,11 @@ def main(args):
           f"  ({args.prompt_tokens / args.requests:,.0f} per request)")
     print(f"Completion tokens: {args.completion_tokens:>16,.0f}"
           f"  ({args.completion_tokens / args.requests:,.0f} per request)")
-    print(f"Input:output ratio: {args.prompt_tokens / args.completion_tokens:,.0f} to 1")
+    ratio = args.prompt_tokens / args.completion_tokens
+    if ratio >= 1:
+        print(f"Input:output ratio: {ratio:,.0f} to 1")
+    else:
+        print(f"Input:output ratio: 1 to {1 / ratio:,.1f}")
     print(f"Prompt share of tokens: {args.prompt_tokens / total_tokens:.2%}\n")
 
     print(f"Prompt cost:     ${prompt_cost:>12,.2f}  "
